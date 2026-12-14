@@ -238,6 +238,10 @@ export interface WebhookEndpoint {
   disabled_reason: 'manual' | 'gone' | null;
   /** While a secret rotation overlap is running: when the old secret stops being used. */
   secret_rotation_expires_at: string | null;
+  /** `url` (KlyzioPay sends to `url`) or `cli` (the endpoint of `npx @klyziopay/node listen`, test mode). */
+  kind?: 'url' | 'cli';
+  /** `cli` endpoints: when a `listen` last asked for events. `null` for `url` endpoints. */
+  last_seen_at?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -288,6 +292,10 @@ export interface WebhookDelivery {
   last_response_status: number | null;
   /** e.g. `timeout`, `connection_failed`, `http_500`, `address_not_allowed`. */
   last_error: string | null;
+  /** First 2 KB of your server's last answer. `null` when there was none. */
+  last_response_body?: string | null;
+  /** How long your server took to answer the last attempt, in milliseconds. */
+  last_response_ms?: number | null;
   created_at: string;
   updated_at: string;
 }

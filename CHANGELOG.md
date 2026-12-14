@@ -5,6 +5,9 @@ All notable changes to `@klyziopay/node` are listed here. The SDK follows [seman
 ## Unreleased
 
 ### Added
+- KlyzioPay CLI for testing webhooks on your own computer (needs the KlyzioPay API with the `/v1/webhook_listen` routes, development#88; rebuilt in development#107): `npx @klyziopay/node listen --forward-to <url> [--events <list>]` forwards test-mode webhooks to a local server, signed and unchanged, and reports each answer back; `npx @klyziopay/node trigger <event>` makes a test payment or refund event happen. Test secret keys only. Package `bin`: `klyziopay`. No new dependencies.
+- Types: optional `kind` and `last_seen_at` on `WebhookEndpoint`, optional `last_response_body` and `last_response_ms` on `WebhookDelivery`.
+
 - Webhook event types for subscriptions (KlyzioPay development#104): `subscription.created`, `.updated`, `.renewed`,
   `.past_due`, `.reactivated`, `.cancelled`, `subscription_invoice.created`, `.paid`, `.voided` (`SubscriptionWebhookEvent` / `SubscriptionInvoiceWebhookEvent` in `KlyzioPayEvent`).
 

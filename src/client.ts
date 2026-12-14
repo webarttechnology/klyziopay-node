@@ -107,7 +107,8 @@ export class KlyzioPay {
   }
 }
 
-function normaliseBaseUrl(value: unknown): string {
+/** Internal (also used by the CLI): the API origin without a trailing slash or `/v1`. Not exported from the package. */
+export function normaliseBaseUrl(value: unknown): string {
   if (typeof value !== 'string' || value.trim() === '') {
     throw new TypeError(
       'KlyzioPay: options.baseUrl is required, e.g. new KlyzioPay(key, { baseUrl: "http://localhost:4000" }).',

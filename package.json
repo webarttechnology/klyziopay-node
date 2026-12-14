@@ -1,12 +1,13 @@
 {
   "name": "@klyziopay/node",
   "version": "0.1.0",
-  "description": "KlyzioPay server SDK for Node.js: payments, refunds, webhook endpoints, events and webhook signature verification",
+  "description": "KlyzioPay server SDK for Node.js: payments, refunds, webhook endpoints, events, webhook signature verification and a CLI to test webhooks locally",
   "keywords": [
     "klyziopay",
     "payments",
     "refunds",
     "webhooks",
+    "cli",
     "sdk",
     "api"
   ],
@@ -27,6 +28,9 @@
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
   "types": "./dist/esm/index.d.ts",
+  "bin": {
+    "klyziopay": "./dist/esm/cli/main.js"
+  },
   "exports": {
     ".": {
       "import": {

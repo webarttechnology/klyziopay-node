@@ -17,6 +17,7 @@ The official KlyzioPay server SDK for Node.js. Take payments, refund them, manag
 - [Refunds](#refunds)
 - [Subscriptions: products, prices, coupons](#subscriptions-products-prices-coupons)
 - [Webhooks: receive and verify](#webhooks-receive-and-verify)
+- [Test webhooks on your computer (CLI)](#test-webhooks-on-your-computer-cli)
 - [Webhook endpoints, deliveries and events](#webhook-endpoints-deliveries-and-events)
 - [Lists and pagination](#lists-and-pagination)
 - [Idempotency](#idempotency)
@@ -319,6 +320,35 @@ Returns `{ 'webhook-id', 'webhook-timestamp', 'webhook-signature', 'content-type
 | `subscription.created`, `subscription.updated`, `subscription.renewed`, `subscription.past_due`, `subscription.reactivated`, `subscription.cancelled` | `Subscription` (without `invoices` and `events`) |
 | `subscription_invoice.created`, `subscription_invoice.paid`, `subscription_invoice.voided` | `SubscriptionInvoice` |
 | `webhook_endpoint.test` | `{ message: string }` |
+
+## Test webhooks on your computer (CLI)
+
+KlyzioPay can't send webhooks to `localhost`. The CLI that comes with this package fetches your **test-mode** webhooks and sends them to your local server, signed and unchanged, and prints each call with your server's answer. It needs Node.js 22 or later, whatever language your server is written in.
+
+```bash
+export KLYZIOPAY_SECRET_KEY=kp_test_sk_...
+export KLYZIOPAY_API_URL=YOUR_API_BASE_URL
+
+npx @klyziopay/node listen --forward-to localhost:3000/webhooks/klyziopay
+# > Ready! Forwarding test-mode events to http://localhost:3000/webhooks/klyziopay
+# > Your webhook signing secret is whsec_... (^C to quit)
+# 2026-12-14 10:00:01   --> payment.succeeded [evt_...]
+# 2026-12-14 10:00:01  <--  [200] POST http://localhost:3000/webhooks/klyziopay [evt_...] 84 ms
+```
+
+In a second terminal, make an event happen with real test objects:
+
+```bash
+npx @klyziopay/node trigger payment.succeeded
+```
+
+- **Signing secret:** verify the webhooks in your server with the `whsec_…` secret that `listen` prints. It stays the same every time you run it.
+- **Test mode only:** a live key is refused.
+- **While it runs:** new events are sent to the CLI only while `listen` is running. Each one is sent once. A failed one can be retried from the dashboard while `listen` runs.
+- **Options:** `--events payment.succeeded,refund.succeeded` (default: all), `--api-key` and `--api-url` instead of the environment variables. `npx @klyziopay/node help` lists them.
+- **`trigger` events:** `payment.created`, `payment.succeeded`, `payment.failed`, `payment.cancelled`, `refund.created`, `refund.succeeded`, `refund.failed`. It creates an INR 499.00 test payment and sets its outcome; refund events also refund it in full. `payment.pending` comes only from a real checkout.
+- **Dashboard:** the calls and your server's answers also show under **Developers › Webhooks**, on the endpoint *KlyzioPay CLI · your machine*.
+- In a project that has this package installed, `npx klyziopay listen …` works too.
 
 ## Webhook endpoints, deliveries and events
 
