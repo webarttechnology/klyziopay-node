@@ -156,8 +156,25 @@ export type PaymentEventType =
 
 export type RefundEventType = 'refund.created' | 'refund.succeeded' | 'refund.failed';
 
+export type SubscriptionEventType =
+  | 'subscription.created'
+  | 'subscription.updated'
+  | 'subscription.renewed'
+  | 'subscription.past_due'
+  | 'subscription.reactivated'
+  | 'subscription.cancelled';
+
+export type SubscriptionInvoiceEventType =
+  | 'subscription_invoice.created'
+  | 'subscription_invoice.paid'
+  | 'subscription_invoice.voided';
+
 /** Event types an endpoint can subscribe to. */
-export type EnabledEventType = PaymentEventType | RefundEventType;
+export type EnabledEventType =
+  | PaymentEventType
+  | RefundEventType
+  | SubscriptionEventType
+  | SubscriptionInvoiceEventType;
 
 export type EventType = EnabledEventType | 'webhook_endpoint.test';
 
@@ -174,6 +191,13 @@ interface EventBase<TType extends EventType, TObject> {
 
 export type PaymentEvent = { [T in PaymentEventType]: EventBase<T, Payment> }[PaymentEventType];
 export type RefundEvent = { [T in RefundEventType]: EventBase<T, Refund> }[RefundEventType];
+/** `data.object` is the subscription without `invoices` and `events` (as in `subscriptions.list`). */
+export type SubscriptionWebhookEvent = {
+  [T in SubscriptionEventType]: EventBase<T, Subscription>;
+}[SubscriptionEventType];
+export type SubscriptionInvoiceWebhookEvent = {
+  [T in SubscriptionInvoiceEventType]: EventBase<T, SubscriptionInvoice>;
+}[SubscriptionInvoiceEventType];
 export type WebhookEndpointTestEvent = EventBase<'webhook_endpoint.test', { message: string }>;
 
 /**
@@ -181,7 +205,12 @@ export type WebhookEndpointTestEvent = EventBase<'webhook_endpoint.test', { mess
  * `if (event.type === 'payment.succeeded') event.data.object // Payment`.
  * New event types may be added later (sent to `"*"` endpoints only), so keep a default branch.
  */
-export type KlyzioPayEvent = PaymentEvent | RefundEvent | WebhookEndpointTestEvent;
+export type KlyzioPayEvent =
+  | PaymentEvent
+  | RefundEvent
+  | SubscriptionWebhookEvent
+  | SubscriptionInvoiceWebhookEvent
+  | WebhookEndpointTestEvent;
 
 export interface EventListParams {
   /** One event type, or a prefix with `*`, e.g. `payment.*`. */
@@ -265,6 +294,279 @@ export interface WebhookDelivery {
 
 export interface WebhookDeliveryListParams {
   status?: WebhookDeliveryStatus;
+  limit?: number;
+  cursor?: string;
+}
+
+// ---------------------------------------------------------------- billing (products, prices, coupons)
+
+export type BillingInterval = 'week' | 'month' | 'year';
+/** `flat` = one price per period; `per_seat` = `unit_amount` × the subscription's `quantity`. */
+export type Pricing = 'flat' | 'per_seat';
+
+export interface Price {
+  /** `price_` + 20 letters/digits. */
+  id: string;
+  product_id: string;
+  mode: Mode;
+  currency: Currency;
+  /** Minor units, per seat for `per_seat`. Never changes. */
+  unit_amount: number;
+  interval: BillingInterval;
+  /** Bill every N intervals, e.g. `interval: 'month', interval_count: 3` = quarterly. */
+  interval_count: number;
+  pricing: Pricing;
+  nickname: string | null;
+  /** `false` = archived: no new subscriptions; existing ones keep billing. */
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Product {
+  /** `prod_` + 20 letters/digits. */
+  id: string;
+  mode: Mode;
+  name: string;
+  description: string | null;
+  active: boolean;
+  /** Every price, newest first, archived ones too. `[]` if none. */
+  prices: Price[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PriceCreateParams {
+  currency: Currency;
+  /** Minor units. */
+  unit_amount: number;
+  interval: BillingInterval;
+  /** Default 1. At most 156 weeks, 36 months or 3 years. */
+  interval_count?: number;
+  /** Default `flat`. */
+  pricing?: Pricing;
+  nickname?: string | null;
+}
+
+export interface ProductCreateParams {
+  name: string;
+  description?: string | null;
+  /** The first price, created with the product. `null` / left out = add prices later. */
+  price?: PriceCreateParams | null;
+}
+
+/** Send at least one field. `active: false` archives, `true` restores. */
+export interface ProductUpdateParams {
+  name?: string;
+  description?: string | null;
+  active?: boolean;
+}
+
+/** Send at least one field. Amount and schedule never change: archive and add a new price instead. */
+export interface PriceUpdateParams {
+  nickname?: string | null;
+  active?: boolean;
+}
+
+export interface ProductListParams {
+  active?: boolean;
+  limit?: number;
+  cursor?: string;
+}
+
+export type CouponDuration = 'once' | 'repeating' | 'forever';
+export type CouponStatus = 'active' | 'expired' | 'used_up' | 'archived';
+
+export interface Coupon {
+  /** `cpn_` + 20 letters/digits. */
+  id: string;
+  mode: Mode;
+  name: string;
+  /** Upper case. `null` = no code (applied by id only). */
+  code: string | null;
+  /** Basis points: 1000 = 10 %. Set when the coupon is a percentage. */
+  percent_off_bp: number | null;
+  /** Minor units of `currency`. Set when the coupon is a fixed amount. */
+  amount_off: number | null;
+  currency: Currency | null;
+  duration: CouponDuration;
+  /** For `repeating` only. */
+  duration_in_cycles: number | null;
+  /** ISO 8601: the last moment it can be used (end of that day, India time). `null` = no end. */
+  redeem_by: string | null;
+  max_redemptions: number | null;
+  times_redeemed: number;
+  active: boolean;
+  status: CouponStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Send `percent_off_bp` **or** `amount_off` + `currency`. */
+export interface CouponCreateParams {
+  name: string;
+  /** 3–30 letters, digits, `-` or `_`; saved in upper case. */
+  code?: string | null;
+  percent_off_bp?: number | null;
+  amount_off?: number | null;
+  currency?: Currency | null;
+  duration: CouponDuration;
+  /** Required for `repeating`, 1–36. */
+  duration_in_cycles?: number | null;
+  /** `YYYY-MM-DD`, the last day (India time) it can be used. */
+  redeem_by?: string | null;
+  max_redemptions?: number | null;
+}
+
+export interface CouponUpdateParams {
+  name?: string;
+  active?: boolean;
+}
+
+export interface CouponListParams {
+  status?: CouponStatus;
+  limit?: number;
+  cursor?: string;
+}
+
+// ---------------------------------------------------------------- subscriptions
+
+export type SubscriptionStatus = 'active' | 'past_due' | 'cancelled';
+export type SubscriptionInvoiceStatus = 'open' | 'paid' | 'void';
+
+export interface SubscriptionCustomer {
+  name: string;
+  /** Every invoice is emailed here with its payment link. */
+  email: string;
+  phone: string | null;
+}
+
+/** What goes on each GST tax invoice once a bill is paid. Prices include GST. */
+export interface SubscriptionTax {
+  /** An Indian State or union territory (e.g. `Maharashtra`), or `outside_india`. */
+  place_of_supply: string;
+  /** Country of destination, with `outside_india`. */
+  country: string | null;
+  /** Percent as text: `"18"`, `"5"`, `"0"`. */
+  gst_rate: string;
+  hsn_sac: string | null;
+  buyer_gstin: string | null;
+  buyer_address: string | null;
+}
+
+export interface SubscriptionInvoiceLine {
+  description: string;
+  quantity: number;
+  /** Minor units; negative for a discount line. */
+  unit_amount: number;
+  amount: number;
+}
+
+export interface SubscriptionInvoice {
+  /** `sinv_` + 20 letters/digits. */
+  id: string;
+  subscription_id: string;
+  mode: Mode;
+  /** 1 = the first billing period. */
+  cycle: number;
+  period_start: string;
+  period_end: string;
+  currency: Currency;
+  lines: SubscriptionInvoiceLine[];
+  subtotal: number;
+  discount: number;
+  total: number;
+  status: SubscriptionInvoiceStatus;
+  due_at: string;
+  /** Open and past `due_at`. */
+  overdue: boolean;
+  /** The customer's payment page while open; `null` otherwise. */
+  pay_url: string | null;
+  payment_link_id: string | null;
+  payment_id: string | null;
+  paid_at: string | null;
+  voided_at: string | null;
+  /** The GST tax invoice issued once paid. */
+  tax_invoice_id: string | null;
+  tax_invoice_number: string | null;
+  emailed_at: string | null;
+  created_at: string;
+}
+
+export interface SubscriptionEvent {
+  /** e.g. `created`, `invoice_created`, `invoice_paid`, `renewed`, `cancelled`. */
+  type: string;
+  invoice_id: string | null;
+  data: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface Subscription {
+  /** `sub_` + 20 letters/digits. */
+  id: string;
+  mode: Mode;
+  status: SubscriptionStatus;
+  customer: SubscriptionCustomer;
+  product: { id: string; name: string };
+  price: {
+    id: string;
+    currency: Currency;
+    unit_amount: number;
+    interval: BillingInterval;
+    interval_count: number;
+    pricing: Pricing;
+    nickname: string | null;
+  };
+  quantity: number;
+  coupon: { id: string; name: string; code: string | null } | null;
+  /** How bills are collected: an emailed invoice with a payment link. */
+  collection_method: 'send_invoice';
+  days_until_due: number;
+  tax: SubscriptionTax;
+  cycle: number;
+  current_period_start: string;
+  current_period_end: string;
+  /** `null` when it ends at period end or has ended. */
+  next_invoice_at: string | null;
+  cancel_at_period_end: boolean;
+  cancelled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** What create, retrieve and every action return: the subscription with its invoices and history. */
+export interface SubscriptionWithDetails extends Subscription {
+  /** Newest first. */
+  invoices: SubscriptionInvoice[];
+  /** Newest first (the newest 100). */
+  events: SubscriptionEvent[];
+}
+
+export interface SubscriptionCreateParams {
+  price_id: string;
+  /** Seats for a `per_seat` price; must be 1 (default) for `flat`. */
+  quantity?: number;
+  customer: { name: string; email: string; phone?: string | null };
+  coupon_id?: string | null;
+  /** 1–60, default 7. */
+  days_until_due?: number;
+  tax: {
+    place_of_supply: string;
+    country?: string | null;
+    gst_rate: string;
+    hsn_sac?: string | null;
+    buyer_gstin?: string | null;
+    buyer_address?: string | null;
+  };
+}
+
+export interface SubscriptionUpdateParams {
+  /** `true` = ends when the current period ends; `false` = keeps renewing. */
+  cancel_at_period_end: boolean;
+}
+
+export interface SubscriptionListParams {
+  status?: SubscriptionStatus;
   limit?: number;
   cursor?: string;
 }

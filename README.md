@@ -15,6 +15,7 @@ The official KlyzioPay server SDK for Node.js. Take payments, refund them, manag
 - [Configure](#configure)
 - [Payments](#payments)
 - [Refunds](#refunds)
+- [Subscriptions: products, prices, coupons](#subscriptions-products-prices-coupons)
 - [Webhooks: receive and verify](#webhooks-receive-and-verify)
 - [Webhook endpoints, deliveries and events](#webhook-endpoints-deliveries-and-events)
 - [Lists and pagination](#lists-and-pagination)
@@ -160,9 +161,69 @@ const { data } = await klyziopay.refunds.list({ payment_id: 'pay_7Hn3vBc9WdKq2xL
 
 Params: `status` (`pending`, `succeeded`, `failed`), `payment_id`, `limit`, `cursor`.
 
+## Subscriptions: products, prices, coupons
+
+Bill a customer every week, month or year. Each period KlyzioPay emails the customer an invoice with a payment link; once it is paid, the GST tax invoice is issued automatically. If an invoice isn't paid by its due date the subscription becomes `past_due` and the customer gets one reminder. Amounts are minor units and include GST.
+
+```ts
+// 1. What you sell, with its first price.
+const product = await klyziopay.products.create({
+  name: 'Pro plan',
+  price: { currency: 'INR', unit_amount: 99900, interval: 'month' },
+});
+
+// 2. Start the subscription: the first invoice is emailed now.
+const subscription = await klyziopay.subscriptions.create(
+  {
+    price_id: product.prices[0]!.id,
+    customer: { name: 'Asha Customer', email: 'asha@customer.example' },
+    tax: { place_of_supply: 'Maharashtra', gst_rate: '18' },
+  },
+  { idempotencyKey: `signup_${user.id}` },
+);
+console.log(subscription.invoices[0]?.pay_url); // the customer's payment page
+```
+
+### Products and prices
+
+| Method | Route |
+|---|---|
+| `products.create({ name, description?, price? })` | `POST /v1/products` |
+| `products.retrieve(id)` | `GET /v1/products/{id}` (with all its prices) |
+| `products.update(id, { name?, description?, active? })` | `PATCH /v1/products/{id}` (`active: false` archives) |
+| `products.list({ active?, limit?, cursor? })` | `GET /v1/products` |
+| `prices.create(productId, { currency, unit_amount, interval, interval_count?, pricing?, nickname? })` | `POST /v1/products/{id}/prices` |
+| `prices.update(id, { nickname?, active? })` | `PATCH /v1/prices/{id}` |
+
+`interval` is `week`, `month` or `year`; `interval_count: 3` with `month` bills quarterly. `pricing: 'per_seat'` multiplies `unit_amount` by the subscription's `quantity`. A price's amount and schedule never change: archive it and add a new one.
+
+### Coupons
+
+| Method | Route |
+|---|---|
+| `coupons.create({ name, code?, percent_off_bp? \| amount_off? + currency?, duration, duration_in_cycles?, redeem_by?, max_redemptions? })` | `POST /v1/coupons` |
+| `coupons.retrieve(id)` / `coupons.update(id, { name?, active? })` / `coupons.list({ status?, limit?, cursor? })` | `GET` / `PATCH /v1/coupons/{id}`, `GET /v1/coupons` |
+
+`percent_off_bp` is basis points (`1000` = 10 %). `duration`: `once`, `repeating` (with `duration_in_cycles`) or `forever`. Pass the coupon's `coupon_id` when creating a subscription.
+
+### Subscriptions and their invoices
+
+| Method | Route |
+|---|---|
+| `subscriptions.create({ price_id, customer, tax, quantity?, coupon_id?, days_until_due? })` | `POST /v1/subscriptions` |
+| `subscriptions.retrieve(id)` | `GET /v1/subscriptions/{id}` (with `invoices` and `events`) |
+| `subscriptions.update(id, { cancel_at_period_end })` | `PATCH /v1/subscriptions/{id}` |
+| `subscriptions.cancel(id)` | `POST /v1/subscriptions/{id}/cancel` (ends now, voids open invoices) |
+| `subscriptions.testRenew(id)` | `POST /v1/subscriptions/{id}/test-renew` (test keys only: bills the next period now) |
+| `subscriptions.list({ status?, limit?, cursor? })` | `GET /v1/subscriptions` |
+| `subscriptionInvoices.send(id)` | `POST /v1/subscription-invoices/{id}/send` (emails it again, new link if needed) |
+| `subscriptionInvoices.void(id)` | `POST /v1/subscription-invoices/{id}/void` |
+
+`tax.place_of_supply` is an Indian State (e.g. `Maharashtra`) or `outside_india` (then `tax.country`). Add `tax.buyer_gstin` for a business customer. Statuses: subscriptions `active`, `past_due`, `cancelled`; invoices `open`, `paid`, `void`. Webhooks: `subscription.created`, `.updated`, `.renewed`, `.past_due`, `.reactivated`, `.cancelled` (object: the subscription) and `subscription_invoice.created`, `.paid`, `.voided` (object: the invoice).
+
 ## Webhooks: receive and verify
 
-KlyzioPay sends a signed event to your webhook endpoint whenever a payment or refund changes status. Signatures follow the open [Standard Webhooks](https://www.standardwebhooks.com/) specification.
+KlyzioPay sends a signed event to your webhook endpoint whenever a payment, refund or subscription changes. Signatures follow the open [Standard Webhooks](https://www.standardwebhooks.com/) specification.
 
 **Always verify the signature on the raw body bytes.** Parsing and re-serialising the JSON changes the bytes and breaks the signature.
 
@@ -255,6 +316,8 @@ Returns `{ 'webhook-id', 'webhook-timestamp', 'webhook-signature', 'content-type
 |---|---|
 | `payment.created`, `payment.pending`, `payment.succeeded`, `payment.failed`, `payment.cancelled` | `Payment` |
 | `refund.created`, `refund.succeeded`, `refund.failed` | `Refund` |
+| `subscription.created`, `subscription.updated`, `subscription.renewed`, `subscription.past_due`, `subscription.reactivated`, `subscription.cancelled` | `Subscription` (without `invoices` and `events`) |
+| `subscription_invoice.created`, `subscription_invoice.paid`, `subscription_invoice.voided` | `SubscriptionInvoice` |
 | `webhook_endpoint.test` | `{ message: string }` |
 
 ## Webhook endpoints, deliveries and events

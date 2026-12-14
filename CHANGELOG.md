@@ -2,6 +2,14 @@
 
 All notable changes to `@klyziopay/node` are listed here. The SDK follows [semantic versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Webhook event types for subscriptions (KlyzioPay development#104): `subscription.created`, `.updated`, `.renewed`,
+  `.past_due`, `.reactivated`, `.cancelled`, `subscription_invoice.created`, `.paid`, `.voided` (`SubscriptionWebhookEvent` / `SubscriptionInvoiceWebhookEvent` in `KlyzioPayEvent`).
+
+- Subscriptions (needs KlyzioPay API with the public billing routes, development#103): `products.create`, `retrieve`, `update`, `list`; `prices.create`, `update`; `coupons.create`, `retrieve`, `update`, `list`; `subscriptions.create`, `retrieve`, `update`, `cancel`, `testRenew`, `list`; `subscriptionInvoices.send`, `void`. Types `Product`, `Price`, `Coupon`, `Subscription`, `SubscriptionWithDetails`, `SubscriptionInvoice` and their params. Additive, no breaking change (next release: minor).
+
 ## 0.1.0 (2026-12-08)
 
 First version. Not published yet.

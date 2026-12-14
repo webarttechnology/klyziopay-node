@@ -1,6 +1,23 @@
 import { compactBody, type HttpClient, seg } from './http.js';
 import { ListPromise } from './pagination.js';
 import {
+  type Coupon,
+  type CouponCreateParams,
+  type CouponListParams,
+  type CouponUpdateParams,
+  type Price,
+  type PriceCreateParams,
+  type PriceUpdateParams,
+  type Product,
+  type ProductCreateParams,
+  type ProductListParams,
+  type ProductUpdateParams,
+  type Subscription,
+  type SubscriptionCreateParams,
+  type SubscriptionInvoice,
+  type SubscriptionListParams,
+  type SubscriptionUpdateParams,
+  type SubscriptionWithDetails,
   type DeletedWebhookEndpoint,
   type EventListParams,
   type KlyzioPayEvent,
@@ -181,5 +198,182 @@ export class Events {
   /** Events of the key's mode, newest first (kept 30 days). Use it to catch up after downtime. */
   list(params?: EventListParams): ListPromise<KlyzioPayEvent> {
     return listOf<KlyzioPayEvent>(this.http, '/events', params);
+  }
+}
+
+/** `/v1/products`: what you sell on a subscription. Nothing is deleted: archive with `active: false`. */
+export class Products {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Creates a product, with its first price when `price` is sent. */
+  create(params: ProductCreateParams, options?: RequestOptions): Promise<Product> {
+    return data(this.http.request<Product>({ method: 'POST', path: '/products', body: params, options }));
+  }
+
+  /** The product with all its prices. */
+  retrieve(id: string, options?: RequestOptions): Promise<Product> {
+    return data(this.http.request<Product>({ method: 'GET', path: `/products/${seg(id)}`, options }));
+  }
+
+  /** Name, description, or archive (`active: false`) / restore. */
+  update(id: string, params: ProductUpdateParams, options?: RequestOptions): Promise<Product> {
+    return data(
+      this.http.request<Product>({ method: 'PATCH', path: `/products/${seg(id)}`, body: params, options }),
+    );
+  }
+
+  /** Products of the key's mode, newest first. */
+  list(params?: ProductListParams): ListPromise<Product> {
+    return listOf<Product>(this.http, '/products', params);
+  }
+}
+
+/** `/v1/prices`: a product's price and billing schedule. Amount and schedule never change. */
+export class Prices {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Adds a price to an active product: `POST /v1/products/{id}/prices`. */
+  create(productId: string, params: PriceCreateParams, options?: RequestOptions): Promise<Price> {
+    return data(
+      this.http.request<Price>({
+        method: 'POST',
+        path: `/products/${seg(productId)}/prices`,
+        body: params,
+        options,
+      }),
+    );
+  }
+
+  /** Nickname, or archive (`active: false`) / restore. */
+  update(id: string, params: PriceUpdateParams, options?: RequestOptions): Promise<Price> {
+    return data(
+      this.http.request<Price>({ method: 'PATCH', path: `/prices/${seg(id)}`, body: params, options }),
+    );
+  }
+}
+
+/** `/v1/coupons`: a discount on a subscription. The discount itself never changes. */
+export class Coupons {
+  constructor(private readonly http: HttpClient) {}
+
+  create(params: CouponCreateParams, options?: RequestOptions): Promise<Coupon> {
+    return data(this.http.request<Coupon>({ method: 'POST', path: '/coupons', body: params, options }));
+  }
+
+  retrieve(id: string, options?: RequestOptions): Promise<Coupon> {
+    return data(this.http.request<Coupon>({ method: 'GET', path: `/coupons/${seg(id)}`, options }));
+  }
+
+  /** Name, or archive (`active: false`) / restore. */
+  update(id: string, params: CouponUpdateParams, options?: RequestOptions): Promise<Coupon> {
+    return data(
+      this.http.request<Coupon>({ method: 'PATCH', path: `/coupons/${seg(id)}`, body: params, options }),
+    );
+  }
+
+  /** Coupons of the key's mode, newest first. */
+  list(params?: CouponListParams): ListPromise<Coupon> {
+    return listOf<Coupon>(this.http, '/coupons', params);
+  }
+}
+
+/**
+ * `/v1/subscriptions`: bills a price every period. Each period's invoice is emailed to the customer with a
+ * payment link; once paid, its GST tax invoice is issued.
+ */
+export class Subscriptions {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Starts a subscription and sends its first invoice. */
+  create(params: SubscriptionCreateParams, options?: RequestOptions): Promise<SubscriptionWithDetails> {
+    return data(
+      this.http.request<SubscriptionWithDetails>({
+        method: 'POST',
+        path: '/subscriptions',
+        body: params,
+        options,
+      }),
+    );
+  }
+
+  /** The subscription with its invoices and history. */
+  retrieve(id: string, options?: RequestOptions): Promise<SubscriptionWithDetails> {
+    return data(
+      this.http.request<SubscriptionWithDetails>({
+        method: 'GET',
+        path: `/subscriptions/${seg(id)}`,
+        options,
+      }),
+    );
+  }
+
+  /** `cancel_at_period_end: true` ends it when the current period ends; `false` keeps it renewing. */
+  update(
+    id: string,
+    params: SubscriptionUpdateParams,
+    options?: RequestOptions,
+  ): Promise<SubscriptionWithDetails> {
+    return data(
+      this.http.request<SubscriptionWithDetails>({
+        method: 'PATCH',
+        path: `/subscriptions/${seg(id)}`,
+        body: params,
+        options,
+      }),
+    );
+  }
+
+  /** Ends it now. Open invoices are voided. */
+  cancel(id: string, options?: RequestOptions): Promise<SubscriptionWithDetails> {
+    return data(
+      this.http.request<SubscriptionWithDetails>({
+        method: 'POST',
+        path: `/subscriptions/${seg(id)}/cancel`,
+        options,
+      }),
+    );
+  }
+
+  /** Test keys only: bills the next period now, so you can test renewals without waiting. */
+  testRenew(id: string, options?: RequestOptions): Promise<SubscriptionWithDetails> {
+    return data(
+      this.http.request<SubscriptionWithDetails>({
+        method: 'POST',
+        path: `/subscriptions/${seg(id)}/test-renew`,
+        options,
+      }),
+    );
+  }
+
+  /** Subscriptions of the key's mode, newest first (without invoices and history). */
+  list(params?: SubscriptionListParams): ListPromise<Subscription> {
+    return listOf<Subscription>(this.http, '/subscriptions', params);
+  }
+}
+
+/** `/v1/subscription-invoices`: one bill of a subscription period. */
+export class SubscriptionInvoices {
+  constructor(private readonly http: HttpClient) {}
+
+  /** Emails an open invoice again (with a new payment link if the old one expired). */
+  send(id: string, options?: RequestOptions): Promise<SubscriptionInvoice> {
+    return data(
+      this.http.request<SubscriptionInvoice>({
+        method: 'POST',
+        path: `/subscription-invoices/${seg(id)}/send`,
+        options,
+      }),
+    );
+  }
+
+  /** An open invoice can no longer be paid. */
+  void(id: string, options?: RequestOptions): Promise<SubscriptionInvoice> {
+    return data(
+      this.http.request<SubscriptionInvoice>({
+        method: 'POST',
+        path: `/subscription-invoices/${seg(id)}/void`,
+        options,
+      }),
+    );
   }
 }

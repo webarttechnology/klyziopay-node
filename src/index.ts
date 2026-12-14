@@ -21,9 +21,14 @@ export {
 } from './errors.js';
 export { ListPromise } from './pagination.js';
 export {
+  Coupons,
   Events,
   Payments,
+  Prices,
+  Products,
   Refunds,
+  SubscriptionInvoices,
+  Subscriptions,
   WebhookDeliveries,
   WebhookEndpoints,
 } from './resources.js';

@@ -1,5 +1,16 @@
 import { type FetchFn, HttpClient, type HttpClientConfig } from './http.js';
-import { Events, Payments, Refunds, WebhookDeliveries, WebhookEndpoints } from './resources.js';
+import {
+  Coupons,
+  Events,
+  Payments,
+  Prices,
+  Products,
+  Refunds,
+  SubscriptionInvoices,
+  Subscriptions,
+  WebhookDeliveries,
+  WebhookEndpoints,
+} from './resources.js';
 import { type Mode } from './types.js';
 import { Webhooks } from './webhooks.js';
 
@@ -41,6 +52,11 @@ export class KlyzioPay {
   readonly webhookEndpoints: WebhookEndpoints;
   readonly webhookDeliveries: WebhookDeliveries;
   readonly events: Events;
+  readonly products: Products;
+  readonly prices: Prices;
+  readonly coupons: Coupons;
+  readonly subscriptions: Subscriptions;
+  readonly subscriptionInvoices: SubscriptionInvoices;
   /** Webhook signature verification (works without calling the API). */
   readonly webhooks: Webhooks;
 
@@ -82,6 +98,11 @@ export class KlyzioPay {
     this.webhookEndpoints = new WebhookEndpoints(http);
     this.webhookDeliveries = new WebhookDeliveries(http);
     this.events = new Events(http);
+    this.products = new Products(http);
+    this.prices = new Prices(http);
+    this.coupons = new Coupons(http);
+    this.subscriptions = new Subscriptions(http);
+    this.subscriptionInvoices = new SubscriptionInvoices(http);
     this.webhooks = new Webhooks();
   }
 }
